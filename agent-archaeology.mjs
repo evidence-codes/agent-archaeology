@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 
 const HOME = os.homedir();
-const VERSION = '0.1.2';
+const VERSION = '0.1.3';
 const args = process.argv.slice(2);
 const command = args[0] || 'help';
 const flag = (name, fallback = undefined) => {
@@ -25,7 +25,7 @@ const MAX_FILES = Number(flag('--max-files', '100000'));
 const EXCLUDED_DIRS = new Set(['node_modules', '.git', 'Caches', 'cache', 'GPUCache', 'Code Cache']);
 
 const providers = [
-  { id: 'claude-code', label: 'Claude Code', roots: [path.join(HOME, '.claude', 'projects')], patterns: ['.jsonl'], format: 'jsonl' },
+  { id: 'claude-code', label: 'Claude Code', roots: [...new Set([\n    path.join(HOME, '.claude', 'projects'),\n    path.join(HOME, '.claude-personal', 'projects'),\n    path.join(HOME, '.claude-work', 'projects'),\n    path.join(HOME, 'claude-personal', 'projects'),\n    path.join(HOME, 'claude-work', 'projects'),\n    ...(process.env.CLAUDE_CONFIG_DIR ? [path.join(process.env.CLAUDE_CONFIG_DIR, 'projects')] : [])\n  ])], patterns: ['.jsonl'], format: 'jsonl' },
   { id: 'gemini-cli', label: 'Gemini CLI', roots: [path.join(HOME, '.gemini', 'tmp')], patterns: ['.json', '.jsonl'], format: 'json-or-jsonl' },
   { id: 'antigravity', label: 'Google Antigravity', roots: [
     path.join(HOME, '.gemini', 'antigravity'), path.join(HOME, '.gemini', 'antigravity-ide'),
