@@ -1,6 +1,6 @@
 # Agent Archaeology
 
-**Version 0.2.1 — session reconstruction and provider probing**
+**Version 0.3.0 — local session export**
 
 Local-first inventory and export utility for AI coding-agent sessions. Requires Node.js 22+ and has no npm dependencies.
 
@@ -20,8 +20,8 @@ Claude Code profile discovery checks `~/.claude`, sibling directories matching `
 
 ## Important limitations
 
-- Antigravity `.pb` conversations are inventoried, not decoded in this first pass.
-- Antigravity and Cursor SQLite databases are opened read-only for table inventory only; extraction needs version-aware schema adapters.
+- Antigravity trajectory SQLite databases are now exported with validated extraction for user inputs, tool invocations, execution errors and task-context snapshots. Unknown `.pb` files are preserved byte-for-byte.
+- Cursor SQLite databases are opened read-only for table inventory only; extraction needs a version-aware adapter.
 - Codex `.jsonl.zst` files are inventoried but not decompressed in this version.
 - This is an initial local exporter, not yet a complete forensic extractor. Review the manifest and unsupported list.
 
@@ -45,4 +45,4 @@ node raw-analyze.mjs --archive ~/Desktop/agent-raw-archive
 
 Or use `npm run raw:extract -- --out <directory>` and `npm run raw:analyze -- --archive <directory>`. The extractor copies discovered source artifacts byte-for-byte into a content-addressed archive and writes `manifest.json` plus `index.jsonl`. It includes SQLite database sidecars where discovered, and excludes common caches/build directories. Raw content is intentionally not redacted because this layer preserves evidence; treat the archive as sensitive. No data is uploaded and source files are never modified.
 
-The first analyzer pass parses top-level Protocol Buffers wire structure where possible and reports field/wire-type frequencies without assigning semantic labels. SQLite databases are preserved intact, but row-level SQLite decoding and cross-artifact session reconstruction remain subsequent implementation steps. Unknown formats are retained as raw artifacts rather than silently discarded. Use a fresh output directory; extraction refuses to overwrite an existing archive unless `--overwrite` is supplied.
+The normal `export` command now includes an Antigravity SQLite adapter. It exports conversation summary metadata and trajectory steps, including evidence-backed user-input, tool-invocation, execution-error and task-context fields. Unrecognized step types retain their decoded text fields without guessed role labels. Unknown `.pb` files are copied into the export's `raw/` folder. Cursor SQLite extraction and full decoding of opaque Antigravity protobuf files remain future work. Use a fresh output directory; export refuses to overwrite an existing archive unless `--overwrite` is supplied.
