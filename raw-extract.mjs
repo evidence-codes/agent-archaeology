@@ -17,7 +17,7 @@ const maxBytes=Number(value('--max-file-mb','512'))*1024*1024;
 const maxFiles=Number(value('--max-files','100000'));
 const excluded=new Set(['node_modules','.git','Caches','cache','GPUCache','Code Cache','.next','dist','build']);
 const roots=[
- ['claude-code',...discoverClaude()],
+ ['claude-code',discoverClaude()],
  ['gemini-cli',[path.join(HOME,'.gemini','tmp')]],
  ['antigravity',[path.join(HOME,'.gemini','antigravity'),path.join(HOME,'.gemini','antigravity-ide')]],
  ['codex-cli',[path.join(process.env.CODEX_HOME||path.join(HOME,'.codex'),'sessions'),path.join(process.env.CODEX_HOME||path.join(HOME,'.codex'),'archived_sessions')]],
