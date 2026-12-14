@@ -103,8 +103,11 @@ export function exportAntigravityDatabase(file, outputFile, options = {}) {
     exported.metadata.trajectory_metadata = runSqlite(file, 'SELECT id, length(data) AS data_bytes, hex(data) AS data_hex FROM trajectory_metadata_blob LIMIT 10;');
   }
   if (tableNames.has('conversation_summaries')) {\n    exported.conversation_summaries = runSqlite(file, `SELECT conversation_id, title, preview, step_count, last_modified_time, workspace_uris, status, source, agent_name, parent_conversation_id, nesting_depth, battle_id, winning_conversation_id, not_fully_idle, killed, last_user_input_time, last_user_input_step_index, app_data_dir, group_id FROM conversation_summaries ORDER BY last_modified_time DESC;`);\n  }\n  if (tableNames.has('steps')) {
-    const rows = runSqlite(file, 'SELECT idx, step_type, status, has_subtrajectory, step_format, hex(step_payload) AS payload_hex FROM steps ORDER BY idx;');
-    for (const row of rows) {
+    const count = runSqlite(file, 'SELECT COUNT(*) AS count FROM steps;')[0]?.count || 0;
+    const batchSize = 10;
+    for (let offset = 0; offset < count; offset += batchSize) {
+      const rows = runSqlite(file, 'SELECT idx, step_type, status, has_subtrajectory, step_format, hex(step_payload) AS payload_hex FROM steps ORDER BY idx LIMIT ' + batchSize + ' OFFSET ' + offset + ';');
+      for (const row of rows) {
       let decoded = [];
       let decodeError = null;
       try { decoded = fields(Buffer.from(row.payload_hex || '', 'hex')); }
@@ -140,6 +143,10 @@ export function exportAntigravityDatabase(file, outputFile, options = {}) {
         item.extracted.related_text = collectText(first(decoded, 30)?.nested || []);
       }
       exported.steps.push(item);
+      }
+      if (offset === 0 || (offset + batchSize) % 100 === 0 || offset + batchSize >= count) {
+        process.stderr.write('[Antigravity] ' + Math.min(offset + batchSize, count) + '/' + count + ' trajectory steps decoded\\n');
+      }
     }
   }
   for (const table of ['gen_metadata', 'executor_metadata', 'parent_references', 'battle_mode_infos']) {
