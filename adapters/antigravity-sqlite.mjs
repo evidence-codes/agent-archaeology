@@ -11,9 +11,9 @@ function runSqlite(file, sql) {
   // Python's standard-library sqlite3 is a portable fallback, including macOS
   // setups where the sqlite3 CLI cannot open an application-managed database.
   const script = [
-    'import json, sqlite3, sys',
+    'import json, sqlite3, sys, pathlib',
     'db, query = sys.argv[1], sys.argv[2]',
-    'uri = "file:" + db.replace("?", "%3f") + "?mode=ro"',
+    'uri = pathlib.Path(db).resolve().as_uri() + "?mode=ro"',
     'con = sqlite3.connect(uri, uri=True, timeout=5)',
     'con.row_factory = sqlite3.Row',
     'rows = con.execute(query).fetchall()',
