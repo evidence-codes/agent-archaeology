@@ -102,7 +102,10 @@ export function exportAntigravityDatabase(file, outputFile, options = {}) {
   if (tableNames.has('trajectory_metadata_blob')) {
     exported.metadata.trajectory_metadata = runSqlite(file, 'SELECT id, length(data) AS data_bytes, hex(data) AS data_hex FROM trajectory_metadata_blob LIMIT 10;');
   }
-  if (tableNames.has('conversation_summaries')) {\n    exported.conversation_summaries = runSqlite(file, `SELECT conversation_id, title, preview, step_count, last_modified_time, workspace_uris, status, source, agent_name, parent_conversation_id, nesting_depth, battle_id, winning_conversation_id, not_fully_idle, killed, last_user_input_time, last_user_input_step_index, app_data_dir, group_id FROM conversation_summaries ORDER BY last_modified_time DESC;`);\n  }\n  if (tableNames.has('steps')) {
+  if (tableNames.has('conversation_summaries')) {
+    exported.conversation_summaries = runSqlite(file, `SELECT conversation_id, title, preview, step_count, last_modified_time, workspace_uris, status, source, agent_name, parent_conversation_id, nesting_depth, battle_id, winning_conversation_id, not_fully_idle, killed, last_user_input_time, last_user_input_step_index, app_data_dir, group_id FROM conversation_summaries ORDER BY last_modified_time DESC;`);
+  }
+  if (tableNames.has('steps')) {
     const count = runSqlite(file, 'SELECT COUNT(*) AS count FROM steps;')[0]?.count || 0;
     const batchSize = 10;
     for (let offset = 0; offset < count; offset += batchSize) {
