@@ -14,7 +14,9 @@
     "inspect": "node ./agent-archaeology.mjs inspect",
     "analyze": "node ./agent-archaeology.mjs analyze",
     "export": "node ./agent-archaeology.mjs export",
-    "probe": "node ./agent-archaeology.mjs probe"
+    "probe": "node ./agent-archaeology.mjs probe",
+    "raw:extract": "node ./raw-extract.mjs",
+    "raw:analyze": "node ./raw-analyze.mjs"
   },
   "license": "MIT"
 }
