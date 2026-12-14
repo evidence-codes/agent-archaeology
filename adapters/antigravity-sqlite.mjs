@@ -174,11 +174,9 @@ export function exportAntigravityDatabase(file, outputFile, options = {}) {
   }
   for (const table of ['gen_metadata', 'executor_metadata', 'parent_references', 'battle_mode_infos']) {
     if (tableNames.has(table)) {
-      const rows = runSqlite(file, 'SELECT * FROM "' + table + '";');
-      exported.supporting_tables[table] = rows.map(row => Object.fromEntries(Object.entries(row).map(([key,value]) => [
-        key, typeof value === 'string' && /^[0-9A-F]+$/.test(value) && value.length > 64
-          ? { hex: value.slice(0, 128), truncated: true, hex_length: value.length } : value
-      ])));
+      const columns = runSqlite(file, 'PRAGMA table_info("' + table + '");').map(column => column.name);
+      const count = runSqlite(file, 'SELECT COUNT(*) AS count FROM "' + table + '";')[0]?.count || 0;
+      exported.supporting_tables[table] = { row_count: count, columns };
     }
   }
   const safe = redactDeep(exported, options.redact);
