@@ -22,7 +22,7 @@ function runSqlite(file, sql) {
     '    return v',
     'print(json.dumps([{k: clean(row[k]) for k in row.keys()} for row in rows]))',
     'con.close()'
-  ].join('\\n');
+  ].join('\n');
   const fallback = spawnSync('python3', ['-c', script, file, sql], {
     encoding: 'utf8', timeout: 30000, maxBuffer: 64 * 1024 * 1024
   });
