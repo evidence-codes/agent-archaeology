@@ -6,10 +6,30 @@ function runSqlite(file, sql) {
   const result = spawnSync('sqlite3', ['-readonly', '-json', file, sql], {
     encoding: 'utf8', timeout: 30000, maxBuffer: 64 * 1024 * 1024
   });
-  if (result.error || result.status !== 0) {
-    throw new Error(result.error?.message || result.stderr || 'sqlite3 could not read database');
+  if (!result.error && result.status === 0) return JSON.parse(result.stdout || '[]');
+
+  // Python's standard-library sqlite3 is a portable fallback, including macOS
+  // setups where the sqlite3 CLI cannot open an application-managed database.
+  const script = [
+    'import json, sqlite3, sys',
+    'db, query = sys.argv[1], sys.argv[2]',
+    'uri = "file:" + db.replace("?", "%3f") + "?mode=ro"',
+    'con = sqlite3.connect(uri, uri=True, timeout=5)',
+    'con.row_factory = sqlite3.Row',
+    'rows = con.execute(query).fetchall()',
+    'def clean(v):',
+    '    if isinstance(v, bytes): return {"hex": v.hex(), "byte_length": len(v)}',
+    '    return v',
+    'print(json.dumps([{k: clean(row[k]) for k in row.keys()} for row in rows]))',
+    'con.close()'
+  ].join('\\n');
+  const fallback = spawnSync('python3', ['-c', script, file, sql], {
+    encoding: 'utf8', timeout: 30000, maxBuffer: 64 * 1024 * 1024
+  });
+  if (fallback.error || fallback.status !== 0) {
+    throw new Error(fallback.error?.message || fallback.stderr || result.error?.message || result.stderr || 'No working SQLite reader was found');
   }
-  return JSON.parse(result.stdout || '[]');
+  return JSON.parse(fallback.stdout || '[]');
 }
 
 function fields(buffer, depth = 0) {
