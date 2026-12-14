@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 
 const HOME = os.homedir();
-const VERSION = '0.1.1';
+const VERSION = '0.1.2';
 const args = process.argv.slice(2);
 const command = args[0] || 'help';
 const flag = (name, fallback = undefined) => {
@@ -34,7 +34,7 @@ const providers = [
   { id: 'codex-cli', label: 'OpenAI Codex CLI', roots: [path.join(process.env.CODEX_HOME || path.join(HOME, '.codex'), 'sessions'), path.join(process.env.CODEX_HOME || path.join(HOME, '.codex'), 'archived_sessions')], patterns: ['.jsonl', '.jsonl.zst'], format: 'jsonl' },
   { id: 'cursor', label: 'Cursor', roots: [path.join(HOME, 'Library', 'Application Support', 'Cursor', 'User'), path.join(HOME, '.config', 'Cursor', 'User')], patterns: ['.vscdb', '.sqlite', '.db'], format: 'sqlite' },
   { id: 'windsurf', label: 'Windsurf', roots: [path.join(HOME, 'Library', 'Application Support', 'Windsurf'), path.join(HOME, '.config', 'Windsurf')], patterns: ['.db', '.sqlite', '.json', '.jsonl'], format: 'sqlite-or-json' },
-  { id: 'aider', label: 'Aider', roots: [HOME], patterns: ['.chat.history.md', '.aider.chat.history.md'], format: 'markdown' }
+  { id: 'aider', label: 'Aider', roots: [process.cwd()], patterns: ['.chat.history.md', '.aider.chat.history.md'], format: 'markdown' }
 ];
 
 function exists(p) { try { return fs.existsSync(p); } catch { return false; } }
@@ -45,7 +45,7 @@ function walk(root, found, provider, seen) {
   while (stack.length && found.length < MAX_FILES) {
     const dir = stack.pop();
     visitedDirs++;
-    if (visitedDirs === 1 || visitedDirs % 25 === 0) process.stderr.write(`  [${provider.label}] ${visitedDirs} directories visited; ${found.length} candidate files found.\\n`);
+    if (visitedDirs === 1 || visitedDirs % 25 === 0) process.stderr.write(`  [${provider.label}] ${visitedDirs} directories visited; ${found.length} candidate files found.\n`);
     let entries;
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
     for (const ent of entries) {
@@ -67,29 +67,29 @@ function walk(root, found, provider, seen) {
       found.push({ provider: provider.id, path: full, size: st.size, mtime: st.mtime.toISOString(), ext: path.extname(full) });
     }
   }
-  if (visitedDirs) process.stderr.write(`  [${provider.label}] Finished: ${visitedDirs} directories visited; ${found.length} candidate files found.\\n`);
+  if (visitedDirs) process.stderr.write(`  [${provider.label}] Finished: ${visitedDirs} directories visited; ${found.length} candidate files found.\n`);
 }
 
 function discover() {
   const started = Date.now();
-  process.stderr.write(`Agent Archaeology ${VERSION} — starting read-only discovery on ${os.platform()}\\n`);
+  process.stderr.write(`Agent Archaeology ${VERSION} — starting read-only discovery on ${os.platform()}\n`);
   const files = [];
   const dirs = [];
   for (const provider of providers) {
     const seen = new Set();
     const found = [];
     for (const root of provider.roots) {
-      process.stderr.write(`\\n[${provider.label}] Checking ${root}\\n`);
-      if (!exists(root)) { process.stderr.write('  Not present; skipping.\\n'); continue; }
+      process.stderr.write(`\n[${provider.label}] Checking ${root}\n`);
+      if (!exists(root)) { process.stderr.write('  Not present; skipping.\n'); continue; }
       const st = statSafe(root);
       dirs.push({ provider: provider.id, path: root, exists: true, directory: !!st?.isDirectory() });
       if (st?.isDirectory()) walk(root, found, provider, seen);
       else if (st?.isFile()) found.push({ provider: provider.id, path: root, size: st.size, mtime: st.mtime.toISOString(), ext: path.extname(root) });
     }
     files.push(...found);
-    if (!found.length) process.stderr.write(`  [${provider.label}] No matching candidate files found.\\n`);
+    if (!found.length) process.stderr.write(`  [${provider.label}] No matching candidate files found.\n`);
   }
-  process.stderr.write(`\\nDiscovery finished in ${((Date.now() - started) / 1000).toFixed(1)}s. ${files.length} candidate file(s) found.\\n`);
+  process.stderr.write(`\nDiscovery finished in ${((Date.now() - started) / 1000).toFixed(1)}s. ${files.length} candidate file(s) found.\n`);
   return { files, dirs };
 }
 

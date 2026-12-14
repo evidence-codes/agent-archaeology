@@ -1,6 +1,6 @@
 # Agent Archaeology
 
-**Version 0.1.1 — first-pass local exporter**
+**Version 0.1.2 — first-pass local exporter**
 
 Local-first inventory and export utility for AI coding-agent sessions. Requires Node.js 22+ and has no npm dependencies.
 
