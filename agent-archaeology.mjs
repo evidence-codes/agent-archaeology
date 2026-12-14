@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 
 const HOME = os.homedir();
-const VERSION = '0.1.0';
+const VERSION = '0.1.1';
 const args = process.argv.slice(2);
 const command = args[0] || 'help';
 const flag = (name, fallback = undefined) => {
@@ -41,8 +41,11 @@ function exists(p) { try { return fs.existsSync(p); } catch { return false; } }
 function statSafe(p) { try { return fs.statSync(p); } catch { return null; } }
 function walk(root, found, provider, seen) {
   const stack = [root];
+  let visitedDirs = 0;
   while (stack.length && found.length < MAX_FILES) {
     const dir = stack.pop();
+    visitedDirs++;
+    if (visitedDirs === 1 || visitedDirs % 25 === 0) process.stderr.write(`  [${provider.label}] ${visitedDirs} directories visited; ${found.length} candidate files found.\\n`);
     let entries;
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
     for (const ent of entries) {
@@ -64,23 +67,29 @@ function walk(root, found, provider, seen) {
       found.push({ provider: provider.id, path: full, size: st.size, mtime: st.mtime.toISOString(), ext: path.extname(full) });
     }
   }
+  if (visitedDirs) process.stderr.write(`  [${provider.label}] Finished: ${visitedDirs} directories visited; ${found.length} candidate files found.\\n`);
 }
 
 function discover() {
+  const started = Date.now();
+  process.stderr.write(`Agent Archaeology ${VERSION} — starting read-only discovery on ${os.platform()}\\n`);
   const files = [];
   const dirs = [];
   for (const provider of providers) {
     const seen = new Set();
     const found = [];
     for (const root of provider.roots) {
-      if (!exists(root)) continue;
+      process.stderr.write(`\\n[${provider.label}] Checking ${root}\\n`);
+      if (!exists(root)) { process.stderr.write('  Not present; skipping.\\n'); continue; }
       const st = statSafe(root);
       dirs.push({ provider: provider.id, path: root, exists: true, directory: !!st?.isDirectory() });
       if (st?.isDirectory()) walk(root, found, provider, seen);
       else if (st?.isFile()) found.push({ provider: provider.id, path: root, size: st.size, mtime: st.mtime.toISOString(), ext: path.extname(root) });
     }
     files.push(...found);
+    if (!found.length) process.stderr.write(`  [${provider.label}] No matching candidate files found.\\n`);
   }
+  process.stderr.write(`\\nDiscovery finished in ${((Date.now() - started) / 1000).toFixed(1)}s. ${files.length} candidate file(s) found.\\n`);
   return { files, dirs };
 }
 

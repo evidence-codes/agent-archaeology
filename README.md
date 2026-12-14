@@ -1,4 +1,6 @@
-# Agent Archaeology (first-pass exporter)
+# Agent Archaeology
+
+**Version 0.1.1 — first-pass local exporter**
 
 Local-first inventory and export utility for AI coding-agent sessions. Requires Node.js 22+ and has no npm dependencies.
 
@@ -10,7 +12,11 @@ node agent-archaeology.mjs inspect
 node agent-archaeology.mjs export --out ~/Desktop/agent-archive
 ```
 
-The tool scans known macOS/Linux locations for Claude Code, Gemini CLI, Antigravity, Codex CLI, Cursor, Windsurf and Aider. Supported JSON/JSONL and Markdown transcripts are exported into a normalized archive. It writes a manifest and a redaction report. Nothing is uploaded and source files are never modified.
+The scan prints line-by-line progress while walking directories, so terminal and IDE consoles show that work is continuing. The tool scans known macOS/Linux locations for Claude Code, Gemini CLI, Antigravity, Codex CLI, Cursor, Windsurf and Aider. Supported JSON/JSONL and Markdown transcripts are exported into a normalized archive. It writes a manifest and a redaction report. Nothing is uploaded and source files are never modified.
+
+## Progress and performance
+
+`scan`, `inspect`, and `export` report which provider location is being checked, directory counts, candidate-file counts, and a final elapsed time. Discovery is read-only. Large session stores can still take time to enumerate.
 
 ## Important limitations
 
