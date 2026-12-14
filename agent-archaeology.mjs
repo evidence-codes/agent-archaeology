@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 
 const HOME = os.homedir();
-const VERSION = '0.1.3';
+const VERSION = '0.1.4';
 const args = process.argv.slice(2);
 const command = args[0] || 'help';
 const flag = (name, fallback = undefined) => {
@@ -24,8 +24,21 @@ const MAX_FILE_BYTES = Number(flag('--max-file-mb', '100')) * 1024 * 1024;
 const MAX_FILES = Number(flag('--max-files', '100000'));
 const EXCLUDED_DIRS = new Set(['node_modules', '.git', 'Caches', 'cache', 'GPUCache', 'Code Cache']);
 
+function discoverClaudeRoots() {
+  const configDirs = new Set();
+  try {
+    for (const entry of fs.readdirSync(HOME, { withFileTypes: true })) {
+      if (entry.isDirectory() && /^\.claude(?:[-_.].+)?$/i.test(entry.name)) {
+        configDirs.add(path.join(HOME, entry.name));
+      }
+    }
+  } catch { /* Home directory may be restricted. */ }
+  if (process.env.CLAUDE_CONFIG_DIR) configDirs.add(path.resolve(process.env.CLAUDE_CONFIG_DIR));
+  return [...configDirs].map(dir => path.join(dir, 'projects'));
+}
+
 const providers = [
-  { id: 'claude-code', label: 'Claude Code', roots: [...new Set([\n    path.join(HOME, '.claude', 'projects'),\n    path.join(HOME, '.claude-personal', 'projects'),\n    path.join(HOME, '.claude-work', 'projects'),\n    path.join(HOME, 'claude-personal', 'projects'),\n    path.join(HOME, 'claude-work', 'projects'),\n    ...(process.env.CLAUDE_CONFIG_DIR ? [path.join(process.env.CLAUDE_CONFIG_DIR, 'projects')] : [])\n  ])], patterns: ['.jsonl'], format: 'jsonl' },
+  { id: 'claude-code', label: 'Claude Code', roots: discoverClaudeRoots(), patterns: ['.jsonl'], format: 'jsonl' },
   { id: 'gemini-cli', label: 'Gemini CLI', roots: [path.join(HOME, '.gemini', 'tmp')], patterns: ['.json', '.jsonl'], format: 'json-or-jsonl' },
   { id: 'antigravity', label: 'Google Antigravity', roots: [
     path.join(HOME, '.gemini', 'antigravity'), path.join(HOME, '.gemini', 'antigravity-ide'),

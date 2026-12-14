@@ -12,7 +12,7 @@ node agent-archaeology.mjs inspect
 node agent-archaeology.mjs export --out ~/Desktop/agent-archive
 ```
 
-The scan prints line-by-line progress while walking directories, so terminal and IDE consoles show that work is continuing. The tool scans known macOS/Linux locations for Claude Code, Gemini CLI, Antigravity, Codex CLI, Cursor, Windsurf and Aider. Supported JSON/JSONL and Markdown transcripts are exported into a normalized archive. It writes a manifest and a redaction report. Nothing is uploaded and source files are never modified.
+Claude Code profile discovery checks `~/.claude`, sibling directories matching `.claude-*`, `.claude_*`, or `.claude.*`, and `CLAUDE_CONFIG_DIR` when set. It does not hardcode profile names. The scan prints line-by-line progress while walking directories, so terminal and IDE consoles show that work is continuing. The tool scans known macOS/Linux locations for Claude Code, Gemini CLI, Antigravity, Codex CLI, Cursor, Windsurf and Aider. Supported JSON/JSONL and Markdown transcripts are exported into a normalized archive. It writes a manifest and a redaction report. Nothing is uploaded and source files are never modified.
 
 ## Progress and performance
 
