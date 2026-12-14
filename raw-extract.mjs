@@ -15,7 +15,7 @@ const has=k=>argv.includes(k);
 const out=path.resolve(value('--out',path.join(process.cwd(),'agent-raw-archive')));
 const maxBytes=Number(value('--max-file-mb','512'))*1024*1024;
 const maxFiles=Number(value('--max-files','100000'));
-const excluded=new Set(['node_modules','.git','Caches','cache','GPUCache','Code Cache','.next','dist','build']);
+const excluded=new Set(['node_modules','.git','Caches','cache','GPUCache','Code Cache','.next','dist','build','scratch']);
 const roots=[
  ['claude-code',discoverClaude()],
  ['gemini-cli',[path.join(HOME,'.gemini','tmp')]],
@@ -26,7 +26,7 @@ const roots=[
  ['aider',[process.cwd()]]
 ];
 function discoverClaude(){const dirs=[];try{for(const e of fs.readdirSync(HOME,{withFileTypes:true}))if(e.isDirectory()&&/^\.claude(?:[-_.].+)?$/i.test(e.name))dirs.push(path.join(HOME,e.name,'projects'));}catch{}if(process.env.CLAUDE_CONFIG_DIR)dirs.push(path.join(path.resolve(process.env.CLAUDE_CONFIG_DIR),'projects'));return dirs;}
-function allowed(provider,p){const n=path.basename(p).toLowerCase();if(provider==='aider')return n.endsWith('.chat.history.md')||n==='.aider.chat.history.md';return /\.(jsonl|json|md|pb|db|sqlite|vscdb|zst)$/i.test(n)||n==='conversation_summaries.db';}
+function allowed(provider,p){const n=path.basename(p).toLowerCase();if(provider==='aider')return n.endsWith('.chat.history.md')||n==='.aider.chat.history.md';return /\.(jsonl|json|md|pb|db|sqlite|vscdb|zst)$/i.test(n)||n==='conversation_summaries.db'||/\.(db-wal|db-shm)$/i.test(n);}
 function walk(root,provider,seen,files){const stack=[root];while(stack.length&&files.length<maxFiles){const dir=stack.pop();let entries;try{entries=fs.readdirSync(dir,{withFileTypes:true});}catch{continue;}for(const e of entries){const p=path.join(dir,e.name);if(e.isSymbolicLink())continue;if(e.isDirectory()){if(!excluded.has(e.name)&&!e.name.startsWith('.Trash'))stack.push(p);continue;}if(!e.isFile()||!allowed(provider,p)||seen.has(p))continue;seen.add(p);let st;try{st=fs.statSync(p);}catch{continue;}files.push({provider,path:p,size_bytes:st.size,mtime:st.mtime.toISOString(),extension:path.extname(p).toLowerCase()});if(files.length>=maxFiles)break;}}}
 function mkdir(p){fs.mkdirSync(p,{recursive:true});}
 function sha(file){const h=crypto.createHash('sha256');const fd=fs.openSync(file,'r');const b=Buffer.alloc(1024*1024);try{let n;while((n=fs.readSync(fd,b,0,b.length,null))>0)h.update(b.subarray(0,n));}finally{fs.closeSync(fd);}return h.digest('hex');}
