@@ -283,7 +283,7 @@ function exportAll(inv) {
     '- This is a local archive. Nothing was uploaded.',
     '- Review redactions and remove private/client material before sharing.',
     '- Native source files were not modified.',
-    '- Antigravity protobuf and database conversations are inventoried but not fully decoded in this first pass.', ''
+    '- Antigravity trajectory SQLite databases export evidence-backed user inputs, tool invocations, execution errors and task-context snapshots. Unknown protobuf files are preserved in raw form.', ''
   ].join('\n');
   writeText(path.join(outputDir, 'README.md'), summary);
   console.log(`Export complete: ${outputDir}`);
