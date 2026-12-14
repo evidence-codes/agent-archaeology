@@ -1,6 +1,6 @@
 {
   "name": "agent-archaeology",
-  "version": "0.1.2",
+  "version": "0.2.1",
   "private": false,
   "type": "module",
   "bin": {
@@ -13,7 +13,8 @@
     "scan": "node ./agent-archaeology.mjs scan",
     "inspect": "node ./agent-archaeology.mjs inspect",
     "analyze": "node ./agent-archaeology.mjs analyze",
-    "export": "node ./agent-archaeology.mjs export"
+    "export": "node ./agent-archaeology.mjs export",
+    "probe": "node ./agent-archaeology.mjs probe"
   },
   "license": "MIT"
 }

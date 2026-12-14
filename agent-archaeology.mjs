@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 
 const HOME = os.homedir();
-const VERSION = '0.2.0';
+const VERSION = '0.2.1';
 const args = process.argv.slice(2);
 const command = args[0] || 'help';
 const flag = (name, fallback = undefined) => {
@@ -356,9 +356,39 @@ function analyzeSessions(inv) {
     }
     stats.sessions = report.sessions.filter(x => x.provider === provider.id).length;
   }
+  // Reconstruct logical sessions by joining Claude subagent files to their parent session ID.
+  // Keep per-file records in report.sessions for traceability; groups are the user-facing unit.
+  const groups = new Map();
+  for (const item of report.sessions) {
+    const logicalId = item.session_ids?.[0] || item.id;
+    const key = item.provider + ':' + logicalId;
+    if (!groups.has(key)) groups.set(key, {
+      id: logicalId, provider: item.provider, project_hint: item.subagent ? null : item.project_hint,
+      source_files: [], file_count: 0, subagent_files: 0, record_count: 0,
+      user_messages: 0, assistant_messages: 0, tool_calls: 0, tool_names: {},
+      first_activity: null, last_activity: null, size_bytes: 0
+    });
+    const group = groups.get(key);
+    group.source_files.push(item.source_path);
+    group.file_count++;
+    if (item.subagent) group.subagent_files++;
+    if (!group.project_hint && !item.subagent) group.project_hint = item.project_hint;
+    group.record_count += item.record_count;
+    group.user_messages += item.user_messages;
+    group.assistant_messages += item.assistant_messages;
+    group.tool_calls += item.tool_calls;
+    group.size_bytes += item.size_bytes;
+    for (const [name, count] of Object.entries(item.tool_names)) group.tool_names[name] = (group.tool_names[name] || 0) + count;
+    if (item.first_activity && (!group.first_activity || item.first_activity < group.first_activity)) group.first_activity = item.first_activity;
+    if (item.last_activity && (!group.last_activity || item.last_activity > group.last_activity)) group.last_activity = item.last_activity;
+  }
+  report.session_groups = [...groups.values()].sort((a,b)=>(b.last_activity||'').localeCompare(a.last_activity||''));
+  for (const provider of providers) {
+    report.providers[provider.id].sessions = report.session_groups.filter(x => x.provider === provider.id).length;
+  }
   report.totals = { candidate_files: Object.values(report.providers).reduce((n,x)=>n+x.candidate_files,0),
     analyzed_files: Object.values(report.providers).reduce((n,x)=>n+x.analyzed_files,0),
-    sessions: report.sessions.length, records: Object.values(report.providers).reduce((n,x)=>n+x.records,0),
+    sessions: report.session_groups.length, files_with_records: report.sessions.length, records: Object.values(report.providers).reduce((n,x)=>n+x.records,0),
     user_messages: Object.values(report.providers).reduce((n,x)=>n+x.user_messages,0),
     assistant_messages: Object.values(report.providers).reduce((n,x)=>n+x.assistant_messages,0),
     tool_calls: Object.values(report.providers).reduce((n,x)=>n+x.tool_calls,0),
@@ -373,15 +403,62 @@ function analyzeSessions(inv) {
     '## Totals','', ...Object.entries(report.totals).map(([k,v])=>'- '+k+': '+v),'',
     '## Provider breakdown','','| Provider | Files | Sessions | Records | User messages | Assistant messages | Tool calls |',
     '|---|---:|---:|---:|---:|---:|---:|',...rows,'',
-    '## Limitations','','- Counts are heuristic; candidate files are not necessarily conversations.',
+    '## Logical session reconstruction','','- Per-file analysis is retained in analysis-report.json under sessions.','- session_groups joins files sharing a provider session ID; Claude subagent files are attached to their parent when IDs match.','- Files without a session ID remain separate groups. Grouping is heuristic and should be reviewed.','','## Limitations','','- Counts are heuristic; candidate files are not necessarily conversations.',
     '- Binary protobuf and SQLite stores are not decoded by this command.',
     '- Message bodies are excluded from the report.',''].join('\n');
   writeText(path.join(out,'README.md'),md);
   console.log('Analysis complete: '+out); console.log(JSON.stringify(report.totals,null,2));
 }
 
+
+function probeProviders() {
+  const inv = inventory();
+  const out = path.resolve(flag('--out', path.join(process.cwd(), 'agent-probe')));
+  if (exists(out) && !has('--overwrite')) throw new Error('Output already exists: ' + out + '\\nChoose --out <new-folder> or --overwrite.');
+  mkdir(out);
+  const report = { tool: 'agent-archaeology', version: VERSION, probed_at: new Date().toISOString(),
+    privacy: 'Schema and file metadata only. No conversation rows or message bodies are read.',
+    providers: {}, limits: { max_files_per_provider: 100 } };
+  for (const provider of providers) {
+    if (!['antigravity','cursor','windsurf'].includes(provider.id)) continue;
+    const files = inv.files.filter(f => f.provider === provider.id && !f.skipped).slice(0,100);
+    const result = { candidate_files: files.length, formats: {}, samples: [] };
+    report.providers[provider.id] = result;
+    for (let i=0;i<files.length;i++) {
+      const file=files[i], ext=path.extname(file.path).toLowerCase();
+      result.formats[ext]=(result.formats[ext]||0)+1;
+      const sample={ path:file.path, size_bytes:file.size, modified_at:file.mtime, extension:ext };
+      if (['.db','.sqlite','.vscdb'].includes(ext)) {
+        const check=spawnSync('sqlite3',['-readonly','-json',file.path,
+          "SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name;"],
+          {encoding:'utf8',timeout:10000,maxBuffer:2*1024*1024});
+        if (check.error || check.status !== 0) sample.sqlite={available:false,reason:check.error?.message||check.stderr||'sqlite3 unavailable'};
+        else {
+          try { sample.sqlite={available:true,tables:JSON.parse(check.stdout||'[]')}; }
+          catch { sample.sqlite={available:false,reason:'Could not parse sqlite schema response'}; }
+        }
+      } else if (ext === '.pb') {
+        try {
+          const fd=fs.openSync(file.path,'r'), header=Buffer.alloc(32);
+          const bytes=fs.readSync(fd,header,0,32,0); fs.closeSync(fd);
+          sample.protobuf={header_hex:header.subarray(0,bytes).toString('hex'),header_bytes:bytes,
+            note:'Header only; no protobuf payload decoded.'};
+        } catch(error) { sample.protobuf={available:false,reason:error.message}; }
+      } else {
+        sample.inspection='Metadata only; format adapter not yet implemented.';
+      }
+      result.samples.push(sample);
+      if ((i+1)%10===0) process.stderr.write('[Probe '+provider.id+'] '+(i+1)+'/'+files.length+' files inspected\\n');
+    }
+  }
+  writeJson(path.join(out,'provider-probe.json'),report);
+  writeText(path.join(out,'README.md'),'# Agent Archaeology — Provider Probe\\n\\nThis report contains file metadata and SQLite table schemas only. It does not read conversation rows or message bodies. Review paths and schema metadata before sharing.\\n');
+  console.log('Provider probe complete: '+path.join(out,'provider-probe.json'));
+  console.log('Only file metadata, protobuf headers, and SQLite table schemas were inspected; no conversation content was read.');
+}
+
 function help() {
-  console.log(`Agent Archaeology ${VERSION}\n\nCommands:\n  scan       Discover local agent data (read-only)\n  inspect    Show agent inventory\n  export     Export supported transcripts into a normalized local archive\n  analyze    Summarize supported sessions, messages, tools and activity\n\nOptions:\n  --out DIR          Output directory (default ./agent-archive)\n  --max-file-mb N    Skip individual files larger than N MiB (default 100)\n  --max-files N      Maximum candidate files (default 100000)\n  --overwrite        Allow output directory to exist\n  --no-redact        Disable redaction (not recommended)\n\nExamples:\n  node agent-archaeology.mjs scan\n  node agent-archaeology.mjs inspect\n  node agent-archaeology.mjs export --out ~/Desktop/my-agent-archive\n\nRequirements: Node.js 22+. macOS/Linux first-pass support. No network access.`);
+  console.log(`Agent Archaeology ${VERSION}\n\nCommands:\n  scan       Discover local agent data (read-only)\n  inspect    Show agent inventory\n  export     Export supported transcripts into a normalized local archive\n  analyze    Summarize supported sessions, messages, tools and activity\n  probe      Inspect Antigravity/Cursor/Windsurf formats without reading conversation content\n\nOptions:\n  --out DIR          Output directory (default ./agent-archive)\n  --max-file-mb N    Skip individual files larger than N MiB (default 100)\n  --max-files N      Maximum candidate files (default 100000)\n  --overwrite        Allow output directory to exist\n  --no-redact        Disable redaction (not recommended)\n\nExamples:\n  node agent-archaeology.mjs scan\n  node agent-archaeology.mjs inspect\n  node agent-archaeology.mjs export --out ~/Desktop/my-agent-archive\n  node agent-archaeology.mjs probe --out ~/Desktop/agent-probe\n\nRequirements: Node.js 22+. macOS/Linux first-pass support. No network access.`);
 }
 
 try {

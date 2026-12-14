@@ -1,6 +1,6 @@
 # Agent Archaeology
 
-**Version 0.1.2 — first-pass local exporter**
+**Version 0.2.1 — session reconstruction and provider probing**
 
 Local-first inventory and export utility for AI coding-agent sessions. Requires Node.js 22+ and has no npm dependencies.
 
@@ -29,6 +29,7 @@ Claude Code profile discovery checks `~/.claude`, sibling directories matching `
 
 Treat session exports as sensitive. Review the archive before sharing. Redaction is heuristic and cannot guarantee secrets are removed. Keep the original machine data private, use a fresh output folder, and never share raw exports containing client or personal data. `--no-redact` disables redaction and is not recommended.
 
-## Session analysis (v0.2.0)
+## Session analysis (v0.2.1)
 
-Run `node agent-archaeology.mjs analyze --out ./agent-analysis` to summarize supported JSON/JSONL candidates. It reports files analyzed, heuristic session groups, record and role counts, tool-call estimates, activity dates, duplicate hashes and skipped files. Message bodies are excluded. Binary protobuf and SQLite stores remain inventory-only.
+Run `node agent-archaeology.mjs analyze --out ./agent-analysis` to summarize supported JSON/JSONL candidates. It reports per-file statistics and reconstructed logical session groups. Claude Code subagent files are joined to their parent when they share a session ID. The per-file records remain available for traceability. Message bodies are excluded from analysis.
+\n## Provider probing\n\nRun `node agent-archaeology.mjs probe --out ~/Desktop/agent-probe` to inspect Antigravity, Cursor and Windsurf candidate formats. The probe records file metadata, the first 32 bytes of protobuf files, and SQLite table schemas. It does not read SQLite conversation rows or protobuf payloads. This gives us the schema evidence needed to implement version-aware adapters without exporting private conversations.\n
