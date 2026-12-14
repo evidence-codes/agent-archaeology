@@ -33,3 +33,16 @@ Treat session exports as sensitive. Review the archive before sharing. Redaction
 
 Run `node agent-archaeology.mjs analyze --out ./agent-analysis` to summarize supported JSON/JSONL candidates. It reports per-file statistics and reconstructed logical session groups. Claude Code subagent files are joined to their parent when they share a session ID. The per-file records remain available for traceability. Message bodies are excluded from analysis.
 \n## Provider probing\n\nRun `node agent-archaeology.mjs probe --out ~/Desktop/agent-probe` to inspect Antigravity, Cursor and Windsurf candidate formats. The probe records file metadata, the first 32 bytes of protobuf files, and SQLite table schemas. It does not read SQLite conversation rows or protobuf payloads. This gives us the schema evidence needed to implement version-aware adapters without exporting private conversations.\n
+
+## Raw archive and reconstruction foundation
+
+The raw pipeline is deliberately separate from the normalized exporter:
+
+```bash
+node raw-extract.mjs --out ~/Desktop/agent-raw-archive
+node raw-analyze.mjs --archive ~/Desktop/agent-raw-archive
+```
+
+Or use `npm run raw:extract -- --out <directory>` and `npm run raw:analyze -- --archive <directory>`. The extractor copies discovered source artifacts byte-for-byte into a content-addressed archive and writes `manifest.json` plus `index.jsonl`. It includes SQLite database sidecars where discovered, and excludes common caches/build directories. Raw content is intentionally not redacted because this layer preserves evidence; treat the archive as sensitive. No data is uploaded and source files are never modified.
+
+The first analyzer pass parses top-level Protocol Buffers wire structure where possible and reports field/wire-type frequencies without assigning semantic labels. SQLite databases are preserved intact, but row-level SQLite decoding and cross-artifact session reconstruction remain subsequent implementation steps. Unknown formats are retained as raw artifacts rather than silently discarded. Use a fresh output directory; extraction refuses to overwrite an existing archive unless `--overwrite` is supplied.
