@@ -414,7 +414,7 @@ function analyzeSessions(inv) {
 function probeProviders() {
   const inv = inventory();
   const out = path.resolve(flag('--out', path.join(process.cwd(), 'agent-probe')));
-  if (exists(out) && !has('--overwrite')) throw new Error('Output already exists: ' + out + '\\nChoose --out <new-folder> or --overwrite.');
+  if (exists(out) && !has('--overwrite')) throw new Error('Output already exists: ' + out + '\nChoose --out <new-folder> or --overwrite.');
   mkdir(out);
   const report = { tool: 'agent-archaeology', version: VERSION, probed_at: new Date().toISOString(),
     privacy: 'Schema and file metadata only. No conversation rows or message bodies are read.',
@@ -448,11 +448,11 @@ function probeProviders() {
         sample.inspection='Metadata only; format adapter not yet implemented.';
       }
       result.samples.push(sample);
-      if ((i+1)%10===0) process.stderr.write('[Probe '+provider.id+'] '+(i+1)+'/'+files.length+' files inspected\\n');
+      if ((i+1)%10===0) process.stderr.write('[Probe '+provider.id+'] '+(i+1)+'/'+files.length+' files inspected\n');
     }
   }
   writeJson(path.join(out,'provider-probe.json'),report);
-  writeText(path.join(out,'README.md'),'# Agent Archaeology — Provider Probe\\n\\nThis report contains file metadata and SQLite table schemas only. It does not read conversation rows or message bodies. Review paths and schema metadata before sharing.\\n');
+  writeText(path.join(out,'README.md'),'# Agent Archaeology — Provider Probe\n\nThis report contains file metadata and SQLite table schemas only. It does not read conversation rows or message bodies. Review paths and schema metadata before sharing.\\n');
   console.log('Provider probe complete: '+path.join(out,'provider-probe.json'));
   console.log('Only file metadata, protobuf headers, and SQLite table schemas were inspected; no conversation content was read.');
 }
@@ -470,5 +470,6 @@ try {
   } else if (command === 'inspect') inspect(inventory());
   else if (command === 'export') exportAll(inventory());
   else if (command === 'analyze') analyzeSessions(inventory());
+  else if (command === 'probe') probeProviders();
   else { console.error(`Unknown command: ${command}`); help(); process.exitCode = 2; }
 } catch (error) { console.error(`Error: ${error.message}`); process.exitCode = 1; }
