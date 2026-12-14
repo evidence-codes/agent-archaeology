@@ -9,9 +9,10 @@ import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { exportAntigravityDatabase } from './adapters/antigravity-sqlite.mjs';
 
 const HOME = os.homedir();
-const VERSION = '0.2.1';
+const VERSION = '0.3.0';
 const args = process.argv.slice(2);
 const command = args[0] || 'help';
 const flag = (name, fallback = undefined) => {
@@ -215,7 +216,7 @@ function inspect(inv) {
   const totalBytes = inv.files.reduce((n, f) => n + (f.size || 0), 0);
   console.log(`Total candidate size: ${(totalBytes / 1024 / 1024).toFixed(1)} MiB`);
   console.log('\nNote: file counts are candidates, not verified conversation counts.');
-  console.log('Antigravity .pb/.db and Cursor SQLite require dedicated decoding/inspection.');
+  console.log('Antigravity trajectory SQLite is exportable; unknown protobuf and Cursor SQLite are preserved/inventoried.');
 }
 
 function exportAll(inv) {
@@ -242,9 +243,21 @@ function exportAll(inv) {
         let content = fs.readFileSync(f.path, 'utf8');
         if (!has('--no-redact')) content = redactText(content, safeReport, item.id);
         const output = outBase + '.md'; writeText(output, content); item.output = path.relative(outputDir, output); item.status = 'exported_native_text';
+      } else if (f.provider === 'antigravity' && ext === '.db') {
+        const output = outBase + '.json';
+        const redact = has('--no-redact') ? null : (value) => redactText(value, safeReport, item.id);
+        const result = exportAntigravityDatabase(f.path, output, { redact });
+        item.output = path.relative(outputDir, output);
+        item.status = 'exported_antigravity_sqlite';
+        item.sqlite = result;
       } else if (f.provider === 'antigravity' && ext === '.pb') {
-        item.status = 'needs_protobuf_decoder'; item.note = 'Raw protobuf conversation preserved only by reference; decoder is not bundled in this first pass.';
-        manifest.unsupported.push({ provider: f.provider, path: f.path, format: 'protobuf', reason: item.note });
+        const output = path.join(outputDir, 'raw', 'antigravity', crypto.createHash('sha256').update(f.path).digest('hex') + '.pb');
+        mkdir(path.dirname(output));
+        fs.copyFileSync(f.path, output);
+        item.output = path.relative(outputDir, output);
+        item.status = 'preserved_unrecognized_protobuf';
+        item.note = 'Original protobuf bytes preserved. This file did not match the currently validated trajectory-step format.';
+        manifest.warnings.push({ file: f.path, reason: item.note });
       } else if (['.db', '.vscdb', '.sqlite'].includes(ext)) {
         const db = parseDb(f.path);
         item.status = db.available ? 'sqlite_inventory_only' : 'sqlite_unavailable';
@@ -404,7 +417,7 @@ function analyzeSessions(inv) {
     '## Provider breakdown','','| Provider | Files | Sessions | Records | User messages | Assistant messages | Tool calls |',
     '|---|---:|---:|---:|---:|---:|---:|',...rows,'',
     '## Logical session reconstruction','','- Per-file analysis is retained in analysis-report.json under sessions.','- session_groups joins files sharing a provider session ID; Claude subagent files are attached to their parent when IDs match.','- Files without a session ID remain separate groups. Grouping is heuristic and should be reviewed.','','## Limitations','','- Counts are heuristic; candidate files are not necessarily conversations.',
-    '- Binary protobuf and SQLite stores are not decoded by this command.',
+    '- Unknown protobuf and Cursor SQLite stores are not decoded by this command.',
     '- Message bodies are excluded from the report.',''].join('\n');
   writeText(path.join(out,'README.md'),md);
   console.log('Analysis complete: '+out); console.log(JSON.stringify(report.totals,null,2));
