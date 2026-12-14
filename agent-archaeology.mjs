@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 
 const HOME = os.homedir();
-const VERSION = '0.1.4';
+const VERSION = '0.2.0';
 const args = process.argv.slice(2);
 const command = args[0] || 'help';
 const flag = (name, fallback = undefined) => {
@@ -279,8 +279,109 @@ function exportAll(inv) {
   console.log('Nothing has been uploaded. Inspect the archive before sharing.');
 }
 
+
+function analyzeSessions(inv) {
+  const started = Date.now();
+  const report = { tool: 'agent-archaeology', version: VERSION, analyzed_at: new Date().toISOString(),
+    note: 'Heuristic analysis of supported JSON/JSONL only. Message bodies are excluded.',
+    providers: {}, sessions: [], skipped: [], duplicates: [] };
+  const hashes = new Map();
+  for (const provider of providers) {
+    const candidates = inv.files.filter(f => f.provider === provider.id && !f.skipped &&
+      ['.jsonl', '.json'].includes(path.extname(f.path)) &&
+      ['claude-code', 'gemini-cli', 'codex-cli', 'windsurf'].includes(provider.id));
+    const stats = { candidate_files: candidates.length, analyzed_files: 0, sessions: 0,
+      records: 0, user_messages: 0, assistant_messages: 0, tool_calls: 0, malformed_records: 0, bytes_analyzed: 0 };
+    report.providers[provider.id] = stats;
+    for (let index = 0; index < candidates.length; index++) {
+      const file = candidates[index];
+      process.stderr.write('[Analyze ' + provider.id + '] ' + (index + 1) + '/' + candidates.length + ' ' + path.basename(file.path) + '\n');
+      try {
+        const raw = fs.readFileSync(file.path, 'utf8');
+        const hash = crypto.createHash('sha256').update(raw).digest('hex');
+        if (hashes.has(hash)) report.duplicates.push({ path: file.path, duplicate_of: hashes.get(hash) });
+        else hashes.set(hash, file.path);
+        let rows;
+        if (file.path.endsWith('.jsonl')) {
+          rows = [];
+          for (const line of raw.split(/\r?\n/)) {
+            if (!line.trim()) continue;
+            try { rows.push(JSON.parse(line)); } catch { stats.malformed_records++; }
+          }
+        } else {
+          const parsed = JSON.parse(raw);
+          rows = Array.isArray(parsed) ? parsed : (parsed.messages || parsed.history || parsed.turns || []);
+          if (!Array.isArray(rows)) rows = [];
+        }
+        const session = { id: stableId(provider.id, file.path), provider: provider.id,
+          source_path: file.path, project_hint: path.basename(path.dirname(file.path)),
+          source_files: [file.path], record_count: rows.length, user_messages: 0, assistant_messages: 0,
+          tool_calls: 0, tool_names: {}, session_ids: [], first_activity: null, last_activity: null,
+          subagent: /(^|[/\\])subagents?([/\\]|$)|agent-[^/\\]+\.jsonl$/i.test(file.path), size_bytes: file.size || 0 };
+        const ids = new Set();
+        const inspect = (value, depth = 0) => {
+          if (!value || typeof value !== 'object' || depth > 10) return;
+          if (Array.isArray(value)) { for (const child of value) inspect(child, depth + 1); return; }
+          const type = String(value.type || value.kind || '').toLowerCase();
+          const role = String(value.role || value.author || '').toLowerCase();
+          if (['user','human'].includes(role) || type === 'user') session.user_messages++;
+          if (['assistant','model'].includes(role) || type === 'assistant') session.assistant_messages++;
+          if (/tool_use|tool_call|function_call/i.test(type) || (/tool|function/i.test(type) && (value.name || value.tool_name || value.toolName))) {
+            const name = value.name || value.tool_name || value.toolName || value.function?.name || 'unknown';
+            session.tool_names[name] = (session.tool_names[name] || 0) + 1;
+            session.tool_calls++;
+          }
+          if (value.sessionId || value.session_id) ids.add(String(value.sessionId || value.session_id));
+          const stamp = value.timestamp || value.createdAt || value.created_at || value.time;
+          if (stamp) {
+            const date = new Date(stamp);
+            if (!Number.isNaN(date.getTime())) {
+              const iso = date.toISOString();
+              if (!session.first_activity || iso < session.first_activity) session.first_activity = iso;
+              if (!session.last_activity || iso > session.last_activity) session.last_activity = iso;
+            }
+          }
+          for (const [key, child] of Object.entries(value)) {
+            if (['content','text','message'].includes(key) && typeof child === 'string') continue;
+            inspect(child, depth + 1);
+          }
+        };
+        for (const row of rows) inspect(row);
+        session.session_ids = [...ids];
+        report.sessions.push(session);
+        stats.analyzed_files++; stats.records += rows.length;
+        stats.user_messages += session.user_messages; stats.assistant_messages += session.assistant_messages;
+        stats.tool_calls += session.tool_calls; stats.bytes_analyzed += file.size || Buffer.byteLength(raw);
+      } catch (error) { report.skipped.push({ provider: provider.id, path: file.path, reason: error.message }); }
+    }
+    stats.sessions = report.sessions.filter(x => x.provider === provider.id).length;
+  }
+  report.totals = { candidate_files: Object.values(report.providers).reduce((n,x)=>n+x.candidate_files,0),
+    analyzed_files: Object.values(report.providers).reduce((n,x)=>n+x.analyzed_files,0),
+    sessions: report.sessions.length, records: Object.values(report.providers).reduce((n,x)=>n+x.records,0),
+    user_messages: Object.values(report.providers).reduce((n,x)=>n+x.user_messages,0),
+    assistant_messages: Object.values(report.providers).reduce((n,x)=>n+x.assistant_messages,0),
+    tool_calls: Object.values(report.providers).reduce((n,x)=>n+x.tool_calls,0),
+    duplicate_files: report.duplicates.length, skipped_files: report.skipped.length,
+    elapsed_seconds: Number(((Date.now()-started)/1000).toFixed(2)) };
+  report.sessions.sort((a,b)=>(b.last_activity||'').localeCompare(a.last_activity||''));
+  const out = path.resolve(flag('--out', path.join(process.cwd(), 'agent-analysis')));
+  mkdir(out); writeJson(path.join(out,'analysis-report.json'), report);
+  const rows = Object.entries(report.providers).map(([id,p]) =>
+    '| '+id+' | '+p.analyzed_files+'/'+p.candidate_files+' | '+p.sessions+' | '+p.records+' | '+p.user_messages+' | '+p.assistant_messages+' | '+p.tool_calls+' |');
+  const md = ['# Agent Archaeology — Session Analysis','', 'Analyzed: '+report.analyzed_at,'',
+    '## Totals','', ...Object.entries(report.totals).map(([k,v])=>'- '+k+': '+v),'',
+    '## Provider breakdown','','| Provider | Files | Sessions | Records | User messages | Assistant messages | Tool calls |',
+    '|---|---:|---:|---:|---:|---:|---:|',...rows,'',
+    '## Limitations','','- Counts are heuristic; candidate files are not necessarily conversations.',
+    '- Binary protobuf and SQLite stores are not decoded by this command.',
+    '- Message bodies are excluded from the report.',''].join('\n');
+  writeText(path.join(out,'README.md'),md);
+  console.log('Analysis complete: '+out); console.log(JSON.stringify(report.totals,null,2));
+}
+
 function help() {
-  console.log(`Agent Archaeology ${VERSION}\n\nCommands:\n  scan       Discover local agent data (read-only)\n  inspect    Show agent inventory\n  export     Export supported transcripts into a normalized local archive\n\nOptions:\n  --out DIR          Output directory (default ./agent-archive)\n  --max-file-mb N    Skip individual files larger than N MiB (default 100)\n  --max-files N      Maximum candidate files (default 100000)\n  --overwrite        Allow output directory to exist\n  --no-redact        Disable redaction (not recommended)\n\nExamples:\n  node agent-archaeology.mjs scan\n  node agent-archaeology.mjs inspect\n  node agent-archaeology.mjs export --out ~/Desktop/my-agent-archive\n\nRequirements: Node.js 22+. macOS/Linux first-pass support. No network access.`);
+  console.log(`Agent Archaeology ${VERSION}\n\nCommands:\n  scan       Discover local agent data (read-only)\n  inspect    Show agent inventory\n  export     Export supported transcripts into a normalized local archive\n  analyze    Summarize supported sessions, messages, tools and activity\n\nOptions:\n  --out DIR          Output directory (default ./agent-archive)\n  --max-file-mb N    Skip individual files larger than N MiB (default 100)\n  --max-files N      Maximum candidate files (default 100000)\n  --overwrite        Allow output directory to exist\n  --no-redact        Disable redaction (not recommended)\n\nExamples:\n  node agent-archaeology.mjs scan\n  node agent-archaeology.mjs inspect\n  node agent-archaeology.mjs export --out ~/Desktop/my-agent-archive\n\nRequirements: Node.js 22+. macOS/Linux first-pass support. No network access.`);
 }
 
 try {
@@ -291,5 +392,6 @@ try {
     if (has('--json')) writeJson(flag('--out', path.join(process.cwd(), 'agent-inventory.json')), inv);
   } else if (command === 'inspect') inspect(inventory());
   else if (command === 'export') exportAll(inventory());
+  else if (command === 'analyze') analyzeSessions(inventory());
   else { console.error(`Unknown command: ${command}`); help(); process.exitCode = 2; }
 } catch (error) { console.error(`Error: ${error.message}`); process.exitCode = 1; }

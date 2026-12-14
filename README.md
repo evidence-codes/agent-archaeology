@@ -28,3 +28,7 @@ Claude Code profile discovery checks `~/.claude`, sibling directories matching `
 ## Safety
 
 Treat session exports as sensitive. Review the archive before sharing. Redaction is heuristic and cannot guarantee secrets are removed. Keep the original machine data private, use a fresh output folder, and never share raw exports containing client or personal data. `--no-redact` disables redaction and is not recommended.
+
+## Session analysis (v0.2.0)
+
+Run `node agent-archaeology.mjs analyze --out ./agent-analysis` to summarize supported JSON/JSONL candidates. It reports files analyzed, heuristic session groups, record and role counts, tool-call estimates, activity dates, duplicate hashes and skipped files. Message bodies are excluded. Binary protobuf and SQLite stores remain inventory-only.

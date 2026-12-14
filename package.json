@@ -12,6 +12,7 @@
   "scripts": {
     "scan": "node ./agent-archaeology.mjs scan",
     "inspect": "node ./agent-archaeology.mjs inspect",
+    "analyze": "node ./agent-archaeology.mjs analyze",
     "export": "node ./agent-archaeology.mjs export"
   },
   "license": "MIT"
