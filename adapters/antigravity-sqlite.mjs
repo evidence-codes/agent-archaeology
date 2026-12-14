@@ -145,7 +145,7 @@ export function exportAntigravityDatabase(file, outputFile, options = {}) {
       exported.steps.push(item);
       }
       if (offset === 0 || (offset + batchSize) % 100 === 0 || offset + batchSize >= count) {
-        process.stderr.write('[Antigravity] ' + Math.min(offset + batchSize, count) + '/' + count + ' trajectory steps decoded\\n');
+        process.stderr.write('[Antigravity] ' + Math.min(offset + batchSize, count) + '/' + count + ' trajectory steps decoded\n');
       }
     }
   }
